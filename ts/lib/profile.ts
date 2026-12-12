@@ -118,6 +118,11 @@ export interface SiteProfile {
   /** タイトルの末尾の, サイト名 (取り除く). */
   readonly titleSuffix: RegExp;
   /**
+   * 検索ができるか (Sphinx の検索の索引 `searchindex.js` が, 版のルート (`versions` があれば, 版のパスまで.
+   * なければ `pathPrefix`) にあるとき真). 検索の語は, 索引のとおり, 英語で探す. なければ, 検索を出さない.
+   */
+  readonly search?: boolean;
+  /**
    * 同じパスの, もう 1 つのサイト (日本語のサイトと, 英語のサイトの切り替えなど). あれば, 切り替えのボタンが出る
    * (Rust 側の `Site` の `alt_host` と同じにする).
    */

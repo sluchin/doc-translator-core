@@ -14,8 +14,9 @@ import { SettingsDialog } from "./SettingsDialog";
 import { SiteDoc } from "./SiteDoc";
 import { isDocUrl, switchedUrl } from "../lib/docUrl";
 import { captureErrors, log, setupLog } from "../lib/log";
-import { logToBackend } from "./api";
+import { logToBackend, searchDocs } from "./api";
 import type { SiteProfile } from "../lib/profile";
+import { searchRoot, toResults } from "../lib/search";
 import { type Block, syncedTop } from "../lib/syncScroll";
 import { blocksOf, useSyncScroll } from "./useSyncScroll";
 import { usePullRefresh } from "./usePullRefresh";
@@ -166,6 +167,13 @@ export default function App({ profile }: Props) {
   useEffect(() => {
     document.title = viewer.title ? `${viewer.title} - ${profile.name}` : profile.name;
   }, [viewer.title, profile.name]);
+
+  // 検索は, 検索の索引があるサイトだけ (今のページの版のルートで探す)
+  const root = searchRoot(profile, viewer.url);
+  const onSearch =
+    root === undefined
+      ? undefined
+      : (query: string) => searchDocs(root, query).then((hits) => toResults(root, hits));
 
   // 表示の切り替えは, メニュー (ナビゲーションドロワー) に置く (ツールバーを狭い画面に収めるため)
   const actions: DrawerAction[] = [
@@ -373,6 +381,7 @@ export default function App({ profile }: Props) {
         onRemoveBookmark={viewer.removeBookmark}
         onOpen={viewer.open}
         translate={viewer.translate}
+        onSearch={onSearch}
       />
       {settings && <SettingsDialog onClose={() => setSettings(false)} onSaved={viewer.retry} />}
     </div>

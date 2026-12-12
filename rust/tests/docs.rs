@@ -70,6 +70,27 @@ fn accepts_css_only_for_the_css_kind() {
     assert!(check_response(200, Some("text/css"), None, Kind::Html).is_err());
 }
 
+#[test]
+fn accepts_a_script_only_for_the_script_kind_and_allows_it_to_be_larger() {
+    let script = Kind::Script;
+    assert!(check_response(200, Some("text/javascript"), None, script).is_ok());
+    assert!(check_response(200, Some("application/javascript"), None, script).is_ok());
+    assert!(check_response(200, Some("text/html"), None, script).is_err());
+    assert!(check_response(200, Some("text/javascript"), None, Kind::Css).is_err());
+    // 索引は, ページより大きくてよい
+    let large = MAX_BYTES as u64 + 1;
+    assert!(check_response(200, Some("text/javascript"), Some(large), script).is_ok());
+    assert!(
+        check_response(
+            200,
+            Some("text/javascript"),
+            Some(MAX_INDEX_BYTES as u64 + 1),
+            script
+        )
+        .is_err()
+    );
+}
+
 #[tokio::test]
 async fn refuses_other_hosts_without_a_request() {
     let site = Site {

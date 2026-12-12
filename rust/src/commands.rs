@@ -14,6 +14,7 @@ use crate::docs::{self, Kind, Site};
 use crate::free::{self, GoogleFree};
 use crate::logging;
 use crate::plain::{PlainBackend, PlainTranslator};
+use crate::search::SearchCache;
 use crate::settings::{Provider, Settings, Update, View};
 use crate::translate::{self, Backend, Cache, GeminiBackend, GoogleBackend};
 
@@ -59,6 +60,8 @@ pub struct AppState {
     pub api_client: reqwest::Client,
     /// 翻訳の API の送り先.
     pub endpoints: Endpoints,
+    /// 解析した検索の索引 (版ごとに 1 つ覚える).
+    pub search: SearchCache,
 }
 
 impl AppState {
@@ -83,6 +86,7 @@ impl AppState {
             client: docs::build_client(site)?,
             api_client: docs::build_api_client(site)?,
             endpoints: Endpoints::default(),
+            search: SearchCache::default(),
             site,
             dir,
         })

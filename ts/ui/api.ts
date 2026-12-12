@@ -6,6 +6,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { LogLevel } from "../lib/log";
+import type { SearchHit } from "../lib/search";
 import { exportStamp } from "../lib/stamp";
 
 /** API キーがないときの, 翻訳のエラー (Rust 側と合わせる). */
@@ -39,6 +40,17 @@ export function fetchJson(url: string): Promise<string> {
  */
 export function fetchCss(url: string): Promise<string> {
   return invoke<string>("fetch_css", { url });
+}
+
+/**
+ * ドキュメントを検索する (Rust 側が, 版のルートの検索の索引を, 初めてのときに取得して, 覚えておく).
+ *
+ * @param root 版のルートの URL (`/` で終わる)
+ * @param query 検索語 (空白で区切った英語の言葉)
+ * @returns 結果 (点の高い順. 版のルートからのパス)
+ */
+export function searchDocs(root: string, query: string): Promise<SearchHit[]> {
+  return invoke<SearchHit[]>("search_docs", { root, query });
 }
 
 /**

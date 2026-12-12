@@ -240,6 +240,33 @@ input {
   font-weight: bold;
 }
 
+.search {
+  padding: 0 8px;
+}
+
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.search-results {
+  padding-left: 0;
+}
+
+.search-results .menu-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+.search-results small {
+  color: var(--muted);
+}
+
 .bookmarks {
   list-style: none;
   margin: 0;

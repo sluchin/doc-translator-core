@@ -14,8 +14,12 @@ import {
 } from "../lib/menu";
 import type { MenuItem } from "../lib/profile";
 import type { Bookmark } from "../lib/saved";
+import type { SearchResult } from "../lib/search";
 import type { TranslateFn } from "../lib/translatePage";
 import type { Lang } from "./useViewer";
+
+/** 入力が止まってから検索するまでの時間 (ミリ秒). */
+const SEARCH_DELAY = 300;
 
 /** メニューに置く, 表示を切り替えるボタン. */
 export interface DrawerAction {
@@ -61,6 +65,8 @@ interface Props {
   onOpen: (url: string) => void;
   /** メニューの名前を翻訳する関数 (今の版のキャッシュ). */
   translate: TranslateFn;
+  /** 検索する (検索できないサイトでは, 渡さない. 検索のタブを出さない). */
+  onSearch?: (query: string) => Promise<SearchResult[]>;
 }
 
 /** 項目の画面の引数. */
@@ -152,8 +158,12 @@ export function Drawer({
   onRemoveBookmark,
   onOpen,
   translate,
+  onSearch,
 }: Props) {
-  const [tab, setTab] = useState<"menu" | "bookmarks">("menu");
+  const [tab, setTab] = useState<"menu" | "bookmarks" | "search">("menu");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<readonly SearchResult[]>([]);
+  const [searchState, setSearchState] = useState<"idle" | "busy" | "failed">("idle");
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [busy, setBusy] = useState(false);
 
@@ -161,7 +171,9 @@ export function Drawer({
     if (!open || lang !== "ja") {
       return;
     }
-    const missing = collectTitles(menu).filter((title) => !titles.has(title));
+    const missing = [...collectTitles(menu), ...results.map((result) => result.title)].filter(
+      (title, index, all) => !titles.has(title) && all.indexOf(title) === index,
+    );
     if (missing.length === 0) {
       return;
     }
@@ -176,7 +188,35 @@ export function Drawer({
     return () => {
       cancelled = true;
     };
-  }, [open, lang, menu, titles, translate]);
+  }, [open, lang, menu, results, titles, translate]);
+
+  useEffect(() => {
+    const words = query.trim();
+    if (!open || onSearch === undefined || words === "") {
+      // 検索語がなければ, 結果を空にする
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setResults([]);
+      setSearchState("idle");
+      return;
+    }
+    let cancelled = false;
+    setSearchState("busy");
+    // 入力が止まってから検索する (索引の取得は, 初めてのときだけ時間がかかる)
+    const timer = setTimeout(() => {
+      onSearch(words)
+        .then((found) => {
+          if (!cancelled) {
+            setResults(found);
+            setSearchState("idle");
+          }
+        })
+        .catch(() => !cancelled && setSearchState("failed"));
+    }, SEARCH_DELAY);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, onSearch, query]);
 
   useEffect(() => {
     if (!open) {
@@ -203,8 +243,9 @@ export function Drawer({
     onSelectDoc(index);
     onClose();
   };
-  // 目次が無ければ, しおりを出す
-  const shownTab = hasMenu ? tab : "bookmarks";
+  // 目次が無ければ, しおりを出す. 検索できないサイトでは, 検索を出さない
+  const shownTab = tab === "search" && onSearch === undefined ? "menu" : tab;
+  const activeTab = shownTab === "menu" && !hasMenu ? "bookmarks" : shownTab;
 
   return (
     <div className="drawer-layer">
@@ -248,19 +289,60 @@ export function Drawer({
         )}
         <div className="drawer-tabs" role="tablist">
           {hasMenu && (
-            <button role="tab" aria-selected={tab === "menu"} onClick={() => setTab("menu")}>
+            <button role="tab" aria-selected={activeTab === "menu"} onClick={() => setTab("menu")}>
               目次
+            </button>
+          )}
+          {onSearch !== undefined && (
+            <button
+              role="tab"
+              aria-selected={activeTab === "search"}
+              onClick={() => setTab("search")}
+            >
+              検索
             </button>
           )}
           <button
             role="tab"
-            aria-selected={shownTab === "bookmarks"}
+            aria-selected={activeTab === "bookmarks"}
             onClick={() => setTab("bookmarks")}
           >
             しおり ({bookmarks.length})
           </button>
         </div>
-        {shownTab === "bookmarks" ? (
+        {activeTab === "search" ? (
+          <div className="search">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="英語で検索 (例: gpio interrupt)"
+              aria-label="検索"
+              autoFocus
+            />
+            {searchState === "busy" && <p className="drawer-empty">検索しています…</p>}
+            {searchState === "failed" && (
+              <p className="drawer-empty">検索できませんでした。通信を確かめてください。</p>
+            )}
+            {searchState === "idle" && query.trim() !== "" && results.length === 0 && (
+              <p className="drawer-empty">見つかりませんでした。</p>
+            )}
+            {searchState === "idle" && results.length > 0 && (
+              <ul className="search-results">
+                {results.map((result) => (
+                  <li key={result.url}>
+                    <button className="menu-link" onClick={() => choose(result.url)}>
+                      <span>
+                        {(lang === "ja" ? titles.get(result.title) : undefined) ?? result.title}
+                      </span>
+                      <small>{result.page}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : activeTab === "bookmarks" ? (
           bookmarks.length === 0 ? (
             <p className="drawer-empty">しおりはありません。ツールバーの ☆ で付けられます。</p>
           ) : (

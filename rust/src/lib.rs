@@ -12,6 +12,7 @@ pub mod docs;
 pub mod free;
 pub mod logging;
 pub mod plain;
+pub mod search;
 pub mod settings;
 pub mod translate;
 
@@ -79,6 +80,27 @@ async fn fetch_json(state: State<'_, AppState>, url: String) -> Result<String, S
 #[tauri::command]
 async fn fetch_css(state: State<'_, AppState>, url: String) -> Result<String, String> {
     commands::fetch(&state, &url, docs::Kind::Css).await
+}
+
+/// ドキュメントを検索する (版のルートの `searchindex.js` を, 初めて使うときに取得して, 覚えておく).
+///
+/// `root` は, 版のルートの URL (`https://host/4.4.0/` のように, `/` で終わる).
+#[cfg(not(tarpaulin_include))]
+#[tauri::command]
+async fn search_docs(
+    state: State<'_, AppState>,
+    root: String,
+    query: String,
+) -> Result<Vec<search::Hit>, String> {
+    let url = format!("{root}searchindex.js");
+    let index = state
+        .search
+        .get_or_load(&root, async {
+            let text = commands::fetch(&state, &url, docs::Kind::Script).await?;
+            search::parse_index(&text)
+        })
+        .await?;
+    Ok(index.search(&query, search::MAX_HITS))
 }
 
 /// ML Kit が動くかを確かめる (翻訳のモデルを取得して, 短い文章を翻訳する. 設定の画面から呼ぶ).
@@ -350,6 +372,7 @@ pub fn builder(site: Site) -> tauri::Builder<tauri::Wry> {
             fetch_page,
             fetch_json,
             fetch_css,
+            search_docs,
             translate,
             lookup_cache,
             export_cache,

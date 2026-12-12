@@ -23,6 +23,9 @@ pub struct Site {
 /// ページの大きさの上限 (バイト).
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
+/// 検索の索引 (`searchindex.js`) の大きさの上限 (バイト). 大きなドキュメントでは, 10 MB を超える.
+pub const MAX_INDEX_BYTES: usize = 64 * 1024 * 1024;
+
 /// リダイレクトをたどる回数の上限.
 const MAX_REDIRECTS: usize = 5;
 
@@ -92,6 +95,18 @@ pub enum Kind {
     Json,
     /// サイトの CSS (サイトの見た目で表示するため).
     Css,
+    /// サイトの検索の索引 (JavaScript のファイル).
+    Script,
+}
+
+impl Kind {
+    /// この種類の大きさの上限 (バイト).
+    pub fn max_bytes(self) -> usize {
+        match self {
+            Kind::Script => MAX_INDEX_BYTES,
+            _ => MAX_BYTES,
+        }
+    }
 }
 
 /// ページの HTML を取得する.
@@ -125,7 +140,7 @@ pub async fn get_text(client: &reqwest::Client, url: &str, kind: Kind) -> Result
         kind,
     )?;
     let text = response.text().await.map_err(|e| e.to_string())?;
-    if text.len() > MAX_BYTES {
+    if text.len() > kind.max_bytes() {
         return Err("The page is too large".to_string());
     }
 
@@ -146,11 +161,12 @@ pub fn check_response(
         Kind::Html => value.starts_with("text/html"),
         Kind::Json => value.contains("json") || value.starts_with("text/plain"),
         Kind::Css => value.starts_with("text/css"),
+        Kind::Script => value.contains("javascript"),
     });
     if !accepted {
         return Err("The page has an unexpected content type".to_string());
     }
-    if length.is_some_and(|value| value > MAX_BYTES as u64) {
+    if length.is_some_and(|value| value > kind.max_bytes() as u64) {
         return Err("The page is too large".to_string());
     }
 
